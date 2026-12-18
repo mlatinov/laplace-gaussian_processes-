@@ -1,0 +1,506 @@
+// Testing Stationary Cov Kernels ================================================================================================================
+test "Stationary Cov kernels 3x3 Numerical Correctness" {
+  // Settings 
+  real p = 1;
+  real alpha = 1;
+  array[3] real x = {0, 1, 2}; 
+
+  // Running Tests 
+  matrix[3, 3] K_rbf      = gaussian_process::rbf_cov(x, alpha, p);
+  matrix[3, 3] K_matern12 = gaussian_process::matern12_cov(x, alpha, p); 
+  matrix[3, 3] K_matern32 = gaussian_process::matern32_cov(x, alpha, p);
+  matrix[3, 3] K_matern52 = gaussian_process::matern52_cov(x, alpha, p);
+
+  // Expectations Diag have to be eq to 1 for every kernel 
+  for(k in 1:3){
+    expect_true(K_rbf[k, k]      == 1);
+    expect_true(K_matern12[k, k] == 1);
+    expect_true(K_matern32[k, k] == 1);
+    expect_true(K_matern52[k, k] == 1);
+  }
+
+  // Symmetry
+  for(k in 1:3){
+    for(j in 1:3){
+      expect_near(K_rbf[k, j], K_rbf[j, k], 1e-12);
+      expect_near(K_matern12[k, j], K_matern12[j, k], 1e-12);
+      expect_near(K_matern32[k, j], K_matern32[j, k], 1e-12);
+      expect_near(K_matern52[k, j], K_matern52[j, k], 1e-12);
+    }
+  }
+  
+  // Test off-diagonal elements
+
+  // RBF
+  expect_near(K_rbf[1, 2], 0.60, 1e-2);
+  expect_near(K_rbf[1, 3], 0.13, 1e-2);
+  
+  // Matern 1/2
+  expect_near(K_matern12[1, 2], 0.36, 1e-2);
+  expect_near(K_matern12[1, 3], 0.13, 1e-2);
+
+  // Matern 3/2
+  expect_near(K_matern32[1, 2], 0.48, 1e-2);
+  expect_near(K_matern32[1, 3], 0.13, 1e-2);
+
+  // Matern 5/2
+  expect_near(K_matern52[1, 2], 0.52, 1e-2);
+  expect_near(K_matern52[1, 3], 0.13, 1e-2);
+}
+
+// Testing Stationary Cross Cov Kernels ======================================================================================================================
+test "Stationary Cross-Cov kernels 3x2 Numerical Correctness" {
+  // Settings 
+  real alpha = 1;
+  real p = 1;
+
+  array[3] real x1 = {0, 1, 2};
+  array[2] real x2 = {0.5, 1.5};
+
+  // Run examples 
+  matrix[3, 2] Ck_rbf      = gaussian_process::rbf_cross_cov(x1, x2, alpha, p);
+  matrix[3, 2] Ck_matern12 = gaussian_process::matern12_cross_cov(x1, x2, alpha, p);
+  matrix[3, 2] Ck_matern32 = gaussian_process::matern32_cross_cov(x1, x2, alpha, p);
+  matrix[3, 2] Ck_matern52 = gaussian_process::matern52_cross_cov(x1, x2, alpha, p);
+
+    // RBF
+  expect_near(Ck_rbf[1, 1], 0.88, 1e-2);
+  expect_near(Ck_rbf[1, 2], 0.32, 1e-2);
+  expect_near(Ck_rbf[2, 1], 0.88, 1e-2);
+  expect_near(Ck_rbf[2, 2], 0.88, 1e-2);
+  expect_near(Ck_rbf[3, 1], 0.32, 1e-2);
+  expect_near(Ck_rbf[3, 2], 0.88, 1e-2);
+
+  // Matérn 1/2
+  expect_near(Ck_matern12[1, 1], 0.60, 1e-2);
+  expect_near(Ck_matern12[1, 2], 0.22, 1e-2);
+  expect_near(Ck_matern12[2, 1], 0.60, 1e-2);
+  expect_near(Ck_matern12[2, 2], 0.60, 1e-2);
+  expect_near(Ck_matern12[3, 1], 0.22, 1e-2);
+  expect_near(Ck_matern12[3, 2], 0.60, 1e-2);
+
+  // Matérn 3/2
+  expect_near(Ck_matern32[1, 1], 0.78, 1e-2);
+  expect_near(Ck_matern32[1, 2], 0.26, 1e-2);
+  expect_near(Ck_matern32[2, 1], 0.78, 1e-2);
+  expect_near(Ck_matern32[2, 2], 0.78, 1e-2);
+  expect_near(Ck_matern32[3, 1], 0.26, 1e-2);
+  expect_near(Ck_matern32[3, 2], 0.78, 1e-2);
+
+  // Matérn 5/2
+  expect_near(Ck_matern52[1, 1], 0.82, 1e-2);
+  expect_near(Ck_matern52[1, 2], 0.28, 1e-2);
+  expect_near(Ck_matern52[2, 1], 0.82, 1e-2);
+  expect_near(Ck_matern52[2, 2], 0.82, 1e-2);
+  expect_near(Ck_matern52[3, 1], 0.28, 1e-2);
+  expect_near(Ck_matern52[3, 2], 0.82, 1e-2);
+}
+
+// Periodic + Rational quadratic ================================================================================================================================
+test "Stationary Cov kernels 3x3: periodic + rational quadratic" {
+  // Settings 
+  array[3] real x = {0, 1, 2};
+  real alpha = 1;
+  real p = 1;
+  real L = 2; // Period
+  real beta = 2; // Mixing
+  
+  
+  // Run examples 
+  matrix[3, 3] K_period   = gaussian_process::periodic_cov(x, alpha, p, L);
+  matrix[3, 3] K_rational = gaussian_process::rational_quad_cov(x, alpha, p, beta);
+
+  // Diagonal = alpha
+  for(i in 1:3){
+    expect_true(K_period[i, i] == alpha);
+    expect_true(K_rational[i, i] == alpha);
+  }
+
+  // Symmetry 
+  for(i in 1:3){
+    for(k in 1:3){
+      expect_near(K_period[i, k], K_period[k, i], 1e-12);
+      expect_near(K_rational[i, k], K_rational[k, i], 1e-12);
+    }
+  }
+ 
+  // Periodic off-diagonals
+  expect_near(K_period[1, 2], 0.135335, 1e-5);
+  expect_near(K_period[2, 3], 0.135335, 1e-5);
+  expect_near(K_period[1, 3], 1.000000, 1e-6);  
+
+  // Rational quadratic off-diagonals
+  expect_near(K_rational[1, 2], 0.640000, 1e-5);
+  expect_near(K_rational[2, 3], 0.640000, 1e-5);
+  expect_near(K_rational[1, 3], 0.250000, 1e-5);
+}
+
+test "Stationary Cov CROSS kernels 3x2: periodic + rational quadratic" {
+  // Settings 
+  array[3] real x1 = {0, 1, 2};
+  array[2] real x2 = {0.5, 1.5};
+  real alpha = 1;
+  real p = 1;
+  real L = 2; // Period 
+  real beta = 2; // Mixing
+
+  // Run examples 
+  matrix[3, 2] Cr_period   = gaussian_process::periodic_cross_cov(x1, x2, alpha, p, L);
+  matrix[3, 2] Cr_rational = gaussian_process::rational_quad_cross_cov(x1, x2, alpha, p, beta);
+  
+  // Periodic — all 0.367879 at this half-period offset
+  for (i in 1:3){
+    for (j in 1:2){
+      expect_near(Cr_period[i, j], 0.367879, 1e-5);
+    }
+  } 
+  
+  // RQ
+  expect_near(Cr_rational[1, 1], 0.885813, 1e-5);
+  expect_near(Cr_rational[1, 2], 0.409600, 1e-5);
+  expect_near(Cr_rational[2, 1], 0.885813, 1e-5);
+  expect_near(Cr_rational[2, 2], 0.885813, 1e-5);
+  expect_near(Cr_rational[3, 1], 0.409600, 1e-5);
+  expect_near(Cr_rational[3, 2], 0.885813, 1e-5);   
+}
+
+// Stationary composites Test ==================================================================================================================================
+test "Stationary composites : Locally periodic + Damped periodic + Spectral mixture + RQ Cov Numerical correctness" {
+
+  // Settings 
+  array[3] real x = {0, 1, 2};
+  real alpha = 1;
+  real p = 1;
+  real L = 2; // Period
+  real L_decay = 1;
+
+  vector[1] w; 
+  w[1] = 1;
+  vector[1] mu; 
+  mu[1] = 0.5;
+  vector[1] v;
+  v[1] = 0.1;
+
+  // Run examples 
+  matrix[3, 3] K_local_p  = gaussian_process::local_periodic_cov(x, alpha, p, L, L_decay);
+  matrix[3, 3] K_damped_p = gaussian_process::damped_periodic_cov(x, alpha, p, L);
+  matrix[3, 3] K_spectral = gaussian_process::spectral_mixture_cov(x, w, mu, v); 
+  matrix[3, 3] K_rq       = gaussian_process::rq_periodic_cov(x,1 ,1, 2, 1, 2);
+
+  // Diag = alpha 
+  for(i in 1:3){
+    expect_true(K_local_p[i, i] == alpha);
+    expect_true(K_damped_p[i, i] == alpha);
+    expect_true(K_spectral[i, i] == alpha);
+    expect_true(K_rq[i, i] == alpha);
+  }
+
+  // Symmetry 
+  for(k in 1:3){
+    for(j in 1:3){
+      expect_near(K_local_p[k, j], K_local_p[j, k], 1e-12);
+      expect_near(K_damped_p[k, j], K_damped_p[j, k], 1e-12);
+      expect_near(K_spectral[k, j], K_spectral[j, k], 1e-12);
+    }
+  }
+
+  // Off Diag values 
+
+  // Local Periodic 
+  expect_near(K_local_p[1, 2], 0.082085, 1e-2);
+  expect_near(K_local_p[1, 3], 0.135335, 1e-2);
+
+  // Damped Periodic 
+  expect_near(K_damped_p[1, 2], -0.367879, 1e-2);
+  expect_near(K_damped_p[1, 3], 0.135335, 1e-2);
+
+  // Spectral 
+  expect_near(K_spectral[1, 2], -0.138911, 1e-2);
+  expect_near(K_spectral[1, 3], 0.000371, 1e-2);
+
+  // RQ
+  expect_near(K_rq[1, 2], 0.086614, 1e-2);
+  expect_near(K_rq[1, 3], 0.250000, 1e-2);
+}
+
+test "Stationary composites : Locally periodic + Damped periodic + Spectral mixture Cross-Cov Numerical correctness" {
+  // Settings 
+  array[3] real x1 = {0, 1, 2};
+  array[2] real x2 = {0.25, 1.25};
+  real alpha = 1;
+  real p = 1;
+  real L = 2; // Period
+  real L_decay = 1;
+
+  vector[1] w; 
+  w[1] = 1;
+  vector[1] mu; 
+  mu[1] = 0.5;
+  vector[1] v;
+  v[1] = 0.1;
+
+  // Run examples 
+  matrix[3, 2] Ck_local_p  = gaussian_process::local_periodic_cross_cov(x1, x2, alpha, p, L, L_decay);
+  matrix[3, 2] Ck_damped_p = gaussian_process::damped_periodic_cross_cov(x1, x2, alpha, p, L);
+  matrix[3, 2] Ck_spectral = gaussian_process::spectral_mixture_cross_cov(x1,x2, w, mu, v); 
+  matrix[3, 2] Ck_rq       = gaussian_process::rq_periodic_cross_cov(x1, x2, 1, 1, 2, 1, 2);
+
+  // Local Periodic  
+  expect_near(Ck_local_p[1, 1], 0.723146, 1e-2); 
+  expect_near(Ck_local_p[1, 2], 0.082997, 1e-2); 
+  expect_near(Ck_local_p[2, 1], 0.136840, 1e-2); 
+  expect_near(Ck_local_p[2, 2], 0.723146, 1e-2);
+  expect_near(Ck_local_p[3, 1], 0.161354, 1e-2);
+  expect_near(Ck_local_p[3, 2], 0.136840, 1e-2);  
+
+  // Damped Periodic 
+  expect_near(Ck_damped_p[1, 1], 0.550695, 1e-2); 
+  expect_near(Ck_damped_p[1, 2],-0.202608, 1e-2); 
+  expect_near(Ck_damped_p[2, 1],-0.333983, 1e-2); 
+  expect_near(Ck_damped_p[2, 2], 0.550695, 1e-2);
+  expect_near(Ck_damped_p[3, 1], 0.122876, 1e-2);
+  expect_near(Ck_damped_p[3, 2],-0.333983, 1e-2);  
+
+  // Spectral 
+  expect_near(Ck_spectral[1, 1], 0.625066, 1e-2); 
+  expect_near(Ck_spectral[1, 2],-0.032345, 1e-2); 
+  expect_near(Ck_spectral[2, 1],-0.233007, 1e-2); 
+  expect_near(Ck_spectral[2, 2], 0.625066, 1e-2);
+  expect_near(Ck_spectral[3, 1], 0.001674, 1e-2);
+  expect_near(Ck_spectral[3, 2],-0.233007, 1e-2);  
+
+  // RQ 
+  expect_near(Ck_rq[1, 1], 0.723320, 1e-2); 
+  expect_near(Ck_rq[1, 2], 0.093743, 1e-2); 
+  expect_near(Ck_rq[2, 1], 0.139344, 1e-2); 
+  expect_near(Ck_rq[2, 2], 0.723320, 1e-2);
+}
+
+// Rank-deficient / polynomial ============================================================================================================================================
+test "Rank-deficient / polynomial : Cosine + Linear + Polynomial Cov Numerical correctness" {
+  // Settings 
+  array[3] real x = {0, 1, 2};
+
+  // Run examples 
+  matrix[3, 3] K_cos = gaussian_process::cosine_cov(x, 1, 2);
+  matrix[3, 3] K_lin = gaussian_process::linear_cov(x, 1, 1, 0);
+  matrix[3 ,3] K_pol = gaussian_process::polynomial_cov(x, 1, 1, 2);
+
+  // Test Cosine 
+  for(i in 1:3){
+    expect_true(K_cos[i, i] == 1);
+
+    for(j in 1:3){
+      expect_true(K_cos[i, j] == K_cos[j, i]);
+    }
+  }
+  expect_true(K_cos[1, 2] == -1);
+
+  // Test Linear and pol
+  for(i in 1:3){
+    expect_true(K_lin[1, i] == 1);
+    expect_true(K_lin[i, 1] == 1);
+    expect_true(K_pol[1, i] == 1);
+    expect_true(K_pol[i, 1] == 1);
+  }
+
+  expect_true(K_lin[2,2] == 2);
+  expect_true(K_lin[2,3] == 3);
+  expect_true(K_lin[3,2] == 3);
+  expect_true(K_lin[3,3] == 5);
+  
+  expect_true(K_pol[2,2] == 4);
+  expect_true(K_pol[2,3] == 9);
+  expect_true(K_pol[3,2] == 9);
+  expect_true(K_pol[3,3] == 25);
+}
+
+test "Rank-deficient / polynomial : Cosine + Linear + Polynomial Cross-Cov Numerical correctness" {
+  // Settings 
+  array[3] real x1 = {0, 1, 2};
+  array[2] real x2 = {0.25, 1.25};
+
+  // Run Examples 
+  matrix[3, 2] CK_cos = gaussian_process::cosine_cross_cov(x1, x2, 1, 2);
+  matrix[3, 2] CK_lin = gaussian_process::linear_cross_cov(x1, x2, 1, 1, 0);
+  matrix[3, 2] CK_pol = gaussian_process::polynomial_cross_cov(x1, x2, 1, 1, 2);
+
+  // Cosine 
+  expect_near(CK_cos[1, 1], 0.707107, 1e-5); 
+  expect_near(CK_cos[1, 2],-0.707107, 1e-5); 
+
+  // Linear 
+  expect_near(CK_lin[1, 1], 1, 1e-5); 
+  expect_near(CK_lin[1, 2], 1, 1e-5); 
+
+  // Polynomials 
+  expect_near(CK_pol[1, 1], 1.00, 1e-5); 
+  expect_near(CK_pol[1, 2], 1.00, 1e-5); 
+}
+
+// Non-stationary =======================================================================================================================================================
+test "Non-stationary : Arc-cosine + Wiener + Brownian bridge + OU alias + Integrated OU Cov Numerical correctness" {
+  // Settings 
+  array[3] vector[2] xac = {[1,0]', [1, 1]', [0, 1]'};
+  array[3] real x   = {0, 1, 2};
+  array[3] real xou = {0.5, 1, 1.5};
+
+  // Run Examples 
+  matrix[3, 3] K_arc = gaussian_process::arccosine_cov(xac);
+  matrix[3, 3] K_wi  = gaussian_process::wiener_cov(x, 1);
+  matrix[3, 3] K_bw  = gaussian_process::brownian_bridge_cov(xou, 1 ,2);
+  matrix[3, 3] K_ou  = gaussian_process::ornstein_uhlenbeck_cov(x, 1 ,1);
+  matrix[3, 3] K_iou = gaussian_process::integrated_ornstein_uhlenbeck_cov(x, 1, 1);
+
+  // Arc 
+  expect_near(K_arc[1, 1], 1.00, 1e-5);
+  expect_near(K_arc[1, 2], 0.75, 1e-5);
+  expect_near(K_arc[1, 3], 0.50, 1e-5);
+
+  // Wiener 
+  expect_true(K_wi[2, 2] == 1);
+  expect_true(K_wi[3, 3] == 2);
+
+  // Brownian Bridge 
+  expect_near(K_bw[1, 1], 0.375, 1e-5);
+  expect_near(K_bw[1, 2], 0.250, 1e-5);
+  expect_near(K_bw[1, 3], 0.125, 1e-5);
+
+  // OU 
+  expect_near(K_ou[1, 1], 1.00, 1e-5);
+  expect_near(K_ou[1, 2], 0.367879, 1e-5);
+  expect_near(K_ou[1, 3], 0.135335, 1e-5);
+
+  // Integrated OU 
+  expect_near(K_iou[2, 2], 0.367879, 1e-5);
+  expect_near(K_iou[2, 3], 0.567668, 1e-5);
+}
+
+test "Non-stationary : Arc-cosine + Wiener + Brownian bridge + OU alias + Integrated OU Cross-Cov Numerical correctness" {
+  // Settings 
+  array[3] vector[2] xac1 = {[1,0]', [1, 1]', [0, 1]'};
+  array[2] vector[2] xac2 = {[1,0]', [0, 1]'};
+  
+  array[3] real x1  = {0, 1, 2};
+  array[2] real x2  = {0.25, 1.25};
+  
+  // Run Examples 
+  matrix[3, 2] CK_arc = gaussian_process::arccosine_cross_cov(xac1, xac2);
+  matrix[3, 2] CK_wi  = gaussian_process::wiener_cross_cov(x1, x2, 1);
+  matrix[3, 2] CK_bw  = gaussian_process::brownian_bridge_cross_cov(x1, x2, 1 ,2);
+  matrix[3, 2] CK_ou  = gaussian_process::ornstein_uhlenbeck_cross_cov(x1, x2, 1 ,1);
+  matrix[3, 2] CK_iou = gaussian_process::integrated_ornstein_uhlenbeck_cross_cov(x1, x2, 1, 1);
+
+  // Arc 
+  expect_near(CK_arc[1, 1], 1.00, 1e-5);
+  expect_near(CK_arc[1, 2], 0.50, 1e-5);
+  expect_near(CK_arc[2, 1], 0.75, 1e-5);
+  expect_near(CK_arc[2, 2], 0.75, 1e-5);
+
+  // Wiener 
+  expect_near(CK_wi[2, 1], 0.25, 1e-5);
+  expect_near(CK_wi[3, 2], 1.25, 1e-5);
+
+  // Brownian Bridge 
+  expect_near(CK_bw[2, 1], 0.125, 1e-5);
+  expect_near(CK_bw[2, 2], 0.375, 1e-5);
+
+  // OU 
+  expect_near(CK_ou[1, 1], 0.778801, 1e-5);
+  expect_near(CK_ou[1, 2], 0.286505, 1e-5);
+
+  // Integrated OU 
+  expect_near(CK_iou[2, 1], 0.087157, 1e-5);
+  expect_near(CK_iou[2, 2], 0.437792, 1e-5);
+}
+
+// Degenerate ==================================================================================================================================================
+test "Degenerate Kernels : White Noise + Const Cov and Cross-Cov" {
+  // Settings 
+  array[3] real x = {0, 1, 2};
+  array[3] real x1  = {0, 1, 2};
+  array[2] real x2  = {0.25, 1.25};
+
+  // Run Examples 
+  matrix[3, 3] K_wn  = gaussian_process::white_cov(x, 1);
+  matrix[3, 2] CK_wn = gaussian_process::white_cross_cov(x1 ,x2, 1);
+  
+  matrix[3, 3] K_con  = gaussian_process::constant_cov(x, 2);
+  matrix[3, 2] CK_con = gaussian_process::constant_cross_cov(x1, x2, 2);
+
+  // Test WN
+  for(i in 1:3){
+    expect_true(K_wn[i, i] == 1);
+    expect_true(K_con[i, i] == 4);
+  }
+  for(i in 1:2){
+    expect_true(CK_wn[i, i] == 0);
+    expect_true(CK_con[i, i] == 4);
+  }
+
+}
+test "latent: diagonal K gives analytic f" {
+  matrix[2,2] K = [[4,0],[0,9]];
+  vector[2]   z = [1, 1]';
+  vector[2]   f = gaussian_process::latent(K, z, 0);
+  expect_near(f[1], 2, 1e-10);
+  expect_near(f[2], 3, 1e-10);
+}
+
+test "latent: jitter rescues zero matrix" {
+  matrix[2,2] K = [[0,0],[0,0]];
+  vector[2]   z = [1, 1]';
+  vector[2]   f = gaussian_process::latent(K, z, 4);   // K + 4I = 4I ⇒ chol = 2I
+  expect_near(f[1], 2, 1e-10);
+  expect_near(f[2], 2, 1e-10);
+}
+
+test "predict_marginal_mean: analytic 2→1" {
+  vector[2]   y       = [1, 0]';
+  matrix[2,2] K       = [[1,0],[0,1]];
+  matrix[2,1] K_cross = [[1],[0]];
+  vector[1]   mu_star = gaussian_process::predict_marginal_mean(y, K, K_cross, 1);
+  expect_near(mu_star[1], 0.5, 1e-10);
+}
+
+test "predict_marginal_mean: linear in y" {
+  vector[2] y   = [1, 0]';
+  vector[2] y2  = [2, 0]';
+  matrix[2,2] K = [[1,0],[0,1]];
+  matrix[2,1] Kc = [[1],[0]];
+  vector[1] a = gaussian_process::predict_marginal_mean(y,  K, Kc, 1);
+  vector[1] b = gaussian_process::predict_marginal_mean(y2, K, Kc, 1);
+  expect_near(b[1], 2*a[1], 1e-10);
+}
+
+test "group_sizes: basic" {
+  array[6] int id = {1, 2, 1, 3, 2, 1};
+  array[3] int s  = gaussian_process::group_sizes(id, 3);
+  expect_true(s[1] == 3);
+  expect_true(s[2] == 2);
+  expect_true(s[3] == 1);
+}
+
+test "group_starts: basic" {
+  array[3] int sizes  = {3, 2, 1};
+  array[3] int starts = gaussian_process::group_starts(sizes);
+  expect_true(starts[1] == 1);
+  expect_true(starts[2] == 4);
+  expect_true(starts[3] == 6);
+}
+
+
+test "group_rows: all three groups" {
+  array[6] int id     = {1, 2, 1, 3, 2, 1};
+  array[6] int ord    = sort_indices_asc(id);
+  array[3] int sizes  = gaussian_process::group_sizes(id, 3);
+  array[3] int starts = gaussian_process::group_starts(sizes);
+
+  array[3] int r1 = gaussian_process::group_rows(ord, starts, sizes, 1);
+  array[2] int r2 = gaussian_process::group_rows(ord, starts, sizes, 2);
+  array[1] int r3 = gaussian_process::group_rows(ord, starts, sizes, 3);
+
+  expect_true(r1[1] == 1);
+  expect_true(r2[1] == 2);
+  expect_true(r3[1] == 4);
+}

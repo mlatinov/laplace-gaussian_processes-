@@ -504,3 +504,75 @@ test "group_rows: all three groups" {
   expect_true(r2[1] == 2);
   expect_true(r3[1] == 4);
 }
+// Marginal likelihood and predictive draws ==========================================================================
+test "marginal_normal_lpdf: K = I, sigma = 1 is two independent N(0, sqrt(2))" {
+  vector[2] y    = [0.5, -0.3]';
+  vector[2] mu   = rep_vector(0, 2);
+  matrix[2, 2] K = [[1, 0], [0, 1]];
+
+  real lp = gaussian_process::marginal_normal_lpdf(y | mu, K, 1);
+
+  // Independent reference: Cov = K + sigma^2 I = 2 I
+  expect_near(lp, normal_lpdf(y | 0, sqrt(2)), 1e-10);
+  // Closed form: -log(4 pi) - (0.25 + 0.09) / 4
+  expect_near(lp, -2.6160242470, 1e-9);
+}
+
+test "marginal_normal_lpdf: correlated K matches multi_normal" {
+  vector[2] y    = [1.0, 0.2]';
+  vector[2] mu   = [0.1, -0.1]';
+  matrix[2, 2] K = [[1, 0.5], [0.5, 1]];
+  real sigma = 0.3;
+
+  real lp = gaussian_process::marginal_normal_lpdf(y | mu, K, sigma);
+  expect_near(lp, multi_normal_lpdf(y | mu, add_diag(K, square(sigma))), 1e-10);
+}
+
+test "predict_marginal_rng: a draw equals the posterior mean when the predictive variance is ~0" {
+  // K = I, sigma = 1  =>  K_y = 2 I; K_cross = [1, 0]'  =>  mean = 0.5 * y[1]
+  // Var = K_star - K_cross' K_y^-1 K_cross = 0.5 - 0.5 = 0 (plus delta)
+  vector[2] y       = [1, 0]';
+  matrix[2, 2] K    = [[1, 0], [0, 1]];
+  matrix[2, 1] Kc   = [[1], [0]];
+  matrix[1, 1] Ks   = [[0.5]];
+
+  vector[1] f_star = gaussian_process::predict_marginal_rng(y, K, Kc, Ks, 1, 1e-12);
+  vector[1] mean   = gaussian_process::predict_marginal_mean(y, K, Kc, 1);
+  expect_near(f_star[1], 0.5, 1e-4);
+  expect_near(f_star[1], mean[1], 1e-4);
+}
+
+test "predict_marginal_rng: returns one value per new point" {
+  array[3] real x     = {0, 1, 2};
+  array[2] real x_new = {0.5, 1.5};
+  vector[3] y = [0.1, 0.4, -0.2]';
+  matrix[3, 3] K  = gaussian_process::rbf_cov(x, 1, 1);
+  matrix[3, 2] Kc = gaussian_process::rbf_cross_cov(x, x_new, 1, 1);
+  matrix[2, 2] Ks = gaussian_process::rbf_cov(x_new, 1, 1);
+
+  vector[2] f_star = gaussian_process::predict_marginal_rng(y, K, Kc, Ks, 0.5, 1e-9);
+  expect_true(num_elements(f_star) == 2);
+  expect_true(!is_nan(f_star[1]) && !is_nan(f_star[2]));
+}
+
+test "predict_latent_rng: noise-free conditioning reproduces the latent value" {
+  // K = I, K_cross = [1, 0]', K_star = 1: f_* is f[1] with ~0 variance
+  vector[2] f     = [2, 0]';
+  matrix[2, 2] K  = [[1, 0], [0, 1]];
+  matrix[2, 1] Kc = [[1], [0]];
+  matrix[1, 1] Ks = [[1]];
+
+  vector[1] f_star = gaussian_process::predict_latent_rng(f, K, Kc, Ks, 1e-9);
+  expect_near(f_star[1], 2, 1e-3);
+}
+
+test "predict_latent_rng: a new point uncorrelated with the data falls back to the prior" {
+  // K_cross = 0  =>  mean 0, variance K_star: the draw is finite and the mean term vanishes
+  vector[2] f     = [5, -5]';
+  matrix[2, 2] K  = [[1, 0], [0, 1]];
+  matrix[2, 1] Kc = [[0], [0]];
+  matrix[1, 1] Ks = [[1e-10]];
+
+  vector[1] f_star = gaussian_process::predict_latent_rng(f, K, Kc, Ks, 1e-12);
+  expect_near(f_star[1], 0, 1e-3);
+}

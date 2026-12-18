@@ -1,3 +1,5 @@
 name = "gaussian_process"
 version = "1.0.1"
 exports = []
+license = "MIT"
+authors = ["Metodi Latinov"]
